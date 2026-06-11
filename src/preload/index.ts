@@ -652,6 +652,22 @@ const hermesAPI = {
   ): Promise<boolean> =>
     ipcRenderer.invoke("set-toolset-enabled", key, enabled, profile),
 
+  getInvestmentAssistantStatus: (profile?: string): Promise<unknown> =>
+    ipcRenderer.invoke("get-investment-assistant-status", profile),
+  setInvestmentAssistantProjectPath: (
+    path: string,
+    profile?: string,
+  ): Promise<unknown> =>
+    ipcRenderer.invoke("set-investment-assistant-project-path", path, profile),
+  installInvestmentAssistant: (
+    profile?: string,
+  ): Promise<{ success: boolean; status: unknown; error?: string }> =>
+    ipcRenderer.invoke("install-investment-assistant", profile),
+  enableInvestmentAssistant: (
+    profile?: string,
+  ): Promise<{ success: boolean; status: unknown; error?: string }> =>
+    ipcRenderer.invoke("enable-investment-assistant", profile),
+
   // Skills
   listInstalledSkills: (
     profile?: string,
