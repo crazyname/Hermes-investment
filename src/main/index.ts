@@ -189,6 +189,12 @@ import {
   uninstallSkill,
 } from "./skills";
 import {
+  enableInvestmentAssistant,
+  getInvestmentAssistantStatus,
+  installInvestmentAssistant,
+  setInvestmentAssistantProjectPath,
+} from "./investment-assistant";
+import {
   listCronJobs,
   createCronJob,
   removeCronJob,
@@ -1524,6 +1530,24 @@ function setupIPC(): void {
         return sshSetToolsetEnabled(conn.ssh, key, enabled, profile);
       return setToolsetEnabled(key, enabled, profile);
     },
+  );
+
+  ipcMain.handle(
+    "get-investment-assistant-status",
+    (_event, profile?: string) => getInvestmentAssistantStatus(profile),
+  );
+  ipcMain.handle(
+    "set-investment-assistant-project-path",
+    (_event, path: string, profile?: string) => {
+      setInvestmentAssistantProjectPath(path);
+      return getInvestmentAssistantStatus(profile);
+    },
+  );
+  ipcMain.handle("install-investment-assistant", (_event, profile?: string) =>
+    installInvestmentAssistant(profile),
+  );
+  ipcMain.handle("enable-investment-assistant", (_event, profile?: string) =>
+    enableInvestmentAssistant(profile),
   );
 
   // Skills

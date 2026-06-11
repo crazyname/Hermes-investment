@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useI18n } from "../../components/useI18n";
-import { Wrench, Plug, Puzzle, Search, X } from "../../assets/icons";
+import { Copy, Sparkles, Wrench, Plug, Puzzle, Search, X } from "../../assets/icons";
 import Skills from "../Skills/Skills";
 import RemoteNotice from "../../components/RemoteNotice";
 
@@ -25,7 +25,7 @@ interface ToolsProps {
   onBrowseMcps?: () => void;
 }
 
-type CapabilityTab = "tools" | "mcp" | "skills";
+type CapabilityTab = "tools" | "investment" | "mcp" | "skills";
 
 // SVG icons per toolset key
 const TOOL_ICONS: Record<string, React.JSX.Element> = {
@@ -308,6 +308,22 @@ interface McpServer {
   auth?: string;
 }
 
+interface InvestmentAssistantStatus {
+  projectPath: string;
+  projectExists: boolean;
+  validProject: boolean;
+  missing: string[];
+  pluginInstalled: boolean;
+  skillInstalled: boolean;
+  pluginEnabled: boolean;
+  toolsetEnabled: boolean;
+  dbPath: string;
+  profileHome: string;
+  pluginPath: string;
+  skillPath: string;
+  command: string;
+}
+
 interface AddMcpForm {
   name: string;
   type: "http" | "stdio";
@@ -455,19 +471,27 @@ function Tools({
   const [showAddMcp, setShowAddMcp] = useState(false);
   const [addForm, setAddForm] = useState<AddMcpForm>(EMPTY_ADD_FORM);
   const [mcpSearch, setMcpSearch] = useState("");
+  const [investmentStatus, setInvestmentStatus] =
+    useState<InvestmentAssistantStatus | null>(null);
+  const [investmentBusy, setInvestmentBusy] = useState("");
+  const [investmentMessage, setInvestmentMessage] = useState("");
+  const [investmentError, setInvestmentError] = useState("");
 
   const loadToolsets = useCallback(async (): Promise<void> => {
     setLoading(true);
     setMcpError("");
+    setInvestmentError("");
     try {
-      const [list, mcp] = await Promise.all([
+      const [list, mcp, investment] = await Promise.all([
         showPlatformToolsets
           ? window.hermesAPI.getToolsets(profile)
           : Promise.resolve([]),
         window.hermesAPI.listMcpServers(profile),
+        window.hermesAPI.getInvestmentAssistantStatus(profile),
       ]);
       setToolsets(list);
       setMcpServers(mcp);
+      setInvestmentStatus(investment);
     } catch (err) {
       setMcpError((err as Error).message || t("tools.mcpLoadFailed"));
     } finally {
@@ -598,6 +622,81 @@ function Tools({
     }
   }
 
+  async function reloadInvestment(): Promise<void> {
+    setInvestmentError("");
+    try {
+      setInvestmentStatus(
+        await window.hermesAPI.getInvestmentAssistantStatus(profile),
+      );
+    } catch (err) {
+      setInvestmentError(
+        (err as Error).message || "Failed to load investment assistant status.",
+      );
+    }
+  }
+
+  async function chooseInvestmentProject(): Promise<void> {
+    const folder = await window.hermesAPI.selectFolder();
+    if (!folder) return;
+    setInvestmentBusy("path");
+    setInvestmentError("");
+    setInvestmentMessage("");
+    try {
+      setInvestmentStatus(
+        await window.hermesAPI.setInvestmentAssistantProjectPath(folder, profile),
+      );
+      setInvestmentMessage("Investment assistant project path updated.");
+    } catch (err) {
+      setInvestmentError((err as Error).message || "Failed to update project path.");
+    } finally {
+      setInvestmentBusy("");
+    }
+  }
+
+  async function installInvestment(): Promise<void> {
+    setInvestmentBusy("install");
+    setInvestmentError("");
+    setInvestmentMessage("");
+    try {
+      const result = await window.hermesAPI.installInvestmentAssistant(profile);
+      setInvestmentStatus(result.status);
+      if (!result.success) {
+        setInvestmentError(result.error || "Install failed.");
+        return;
+      }
+      setInvestmentMessage("Investment assistant plugin and skill installed.");
+    } catch (err) {
+      setInvestmentError((err as Error).message || "Install failed.");
+    } finally {
+      setInvestmentBusy("");
+    }
+  }
+
+  async function enableInvestment(): Promise<void> {
+    setInvestmentBusy("enable");
+    setInvestmentError("");
+    setInvestmentMessage("");
+    try {
+      const result = await window.hermesAPI.enableInvestmentAssistant(profile);
+      setInvestmentStatus(result.status);
+      if (!result.success) {
+        setInvestmentError(result.error || "Enable failed.");
+        return;
+      }
+      setInvestmentMessage("Investment assistant plugin and toolset enabled.");
+    } catch (err) {
+      setInvestmentError((err as Error).message || "Enable failed.");
+    } finally {
+      setInvestmentBusy("");
+    }
+  }
+
+  async function copyInvestmentCommand(): Promise<void> {
+    if (!investmentStatus) return;
+    await window.hermesAPI.copyToClipboard(investmentStatus.command);
+    setInvestmentMessage("Recommended Hermes chat command copied.");
+  }
+
   const filteredMcpServers = mcpSearch.trim()
     ? mcpServers.filter((s) => {
         const q = mcpSearch.toLowerCase();
@@ -631,6 +730,17 @@ function Tools({
             <span className="tools-tab-count">{toolsets.length}</span>
           </button>
         )}
+        <button
+          type="button"
+          className={`tools-tab ${activeTab === "investment" ? "active" : ""}`}
+          onClick={() => setActiveTab("investment")}
+        >
+          <Sparkles size={16} />
+          Investment
+          {investmentStatus?.pluginInstalled && investmentStatus.toolsetEnabled && (
+            <span className="tools-tab-count">on</span>
+          )}
+        </button>
         <button
           type="button"
           className={`tools-tab ${activeTab === "mcp" ? "active" : ""}`}
@@ -691,6 +801,171 @@ function Tools({
                 ))}
               </div>
             </>
+          )}
+
+          {activeTab === "investment" && (
+            <div className="tools-section">
+              {remoteMode ? (
+                <RemoteNotice feature="Investment Assistant" />
+              ) : investmentStatus ? (
+                <>
+                  <div className="tools-header tools-header-row">
+                    <div>
+                      <div className="tools-card-label">
+                        Personal Investment Assistant
+                      </div>
+                      <div className="tools-card-description">
+                        Thin integration for the local Python investment package.
+                      </div>
+                    </div>
+                    <div className="tools-header-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={investmentBusy === "path"}
+                        onClick={() => void chooseInvestmentProject()}
+                      >
+                        Select project
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => void reloadInvestment()}
+                      >
+                        <TinyIcon kind="refresh" />
+                        Refresh
+                      </button>
+                    </div>
+                  </div>
+
+                  {investmentError && (
+                    <div className="tools-error">{investmentError}</div>
+                  )}
+                  {investmentMessage && (
+                    <div className="tools-success">{investmentMessage}</div>
+                  )}
+
+                  <div className="tools-grid">
+                    <div
+                      className={`tools-card ${investmentStatus.validProject ? "tools-card-enabled" : "tools-card-disabled"}`}
+                    >
+                      <div className="tools-card-top">
+                        <ToolIcon toolKey="file" />
+                        <span className="tools-mcp-pill">
+                          {investmentStatus.validProject ? "valid" : "missing"}
+                        </span>
+                      </div>
+                      <div className="tools-card-label">Project</div>
+                      <div className="tools-card-description tools-mcp-detail">
+                        {investmentStatus.projectPath}
+                      </div>
+                      {!investmentStatus.validProject && (
+                        <div className="tools-card-description tools-mcp-detail">
+                          Missing: {investmentStatus.missing.join(", ") || "project"}
+                        </div>
+                      )}
+                    </div>
+
+                    <div
+                      className={`tools-card ${investmentStatus.pluginInstalled && investmentStatus.skillInstalled ? "tools-card-enabled" : "tools-card-disabled"}`}
+                    >
+                      <div className="tools-card-top">
+                        <ToolIcon toolKey="skills" />
+                        <span className="tools-mcp-pill">
+                          {investmentStatus.pluginInstalled &&
+                          investmentStatus.skillInstalled
+                            ? "installed"
+                            : "not installed"}
+                        </span>
+                      </div>
+                      <div className="tools-card-label">Plugin and skill</div>
+                      <div className="tools-card-description">
+                        Plugin: {investmentStatus.pluginInstalled ? "yes" : "no"}
+                      </div>
+                      <div className="tools-card-description">
+                        Skill: {investmentStatus.skillInstalled ? "yes" : "no"}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={
+                          investmentBusy === "install" ||
+                          !investmentStatus.validProject
+                        }
+                        onClick={() => void installInvestment()}
+                      >
+                        <TinyIcon kind="install" />
+                        Install / update
+                      </button>
+                    </div>
+
+                    <div
+                      className={`tools-card ${investmentStatus.pluginEnabled && investmentStatus.toolsetEnabled ? "tools-card-enabled" : "tools-card-disabled"}`}
+                    >
+                      <div className="tools-card-top">
+                        <ToolIcon toolKey="terminal" />
+                        <span className="tools-mcp-pill">
+                          {investmentStatus.pluginEnabled &&
+                          investmentStatus.toolsetEnabled
+                            ? "enabled"
+                            : "disabled"}
+                        </span>
+                      </div>
+                      <div className="tools-card-label">Hermes config</div>
+                      <div className="tools-card-description">
+                        Plugin enabled:{" "}
+                        {investmentStatus.pluginEnabled ? "yes" : "no"}
+                      </div>
+                      <div className="tools-card-description">
+                        Toolset enabled:{" "}
+                        {investmentStatus.toolsetEnabled ? "yes" : "no"}
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={
+                          investmentBusy === "enable" ||
+                          !investmentStatus.pluginInstalled ||
+                          !investmentStatus.skillInstalled
+                        }
+                        onClick={() => void enableInvestment()}
+                      >
+                        Enable
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="tools-empty tools-investment-command">
+                    <div className="tools-card-icon">
+                      <TinyIcon kind="test" />
+                    </div>
+                    <div>
+                      <div className="tools-card-label">
+                        Recommended chat command
+                      </div>
+                      <div className="tools-card-description tools-mcp-detail">
+                        {investmentStatus.command}
+                      </div>
+                      <div className="tools-card-description tools-mcp-detail">
+                        Database: {investmentStatus.dbPath}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => void copyInvestmentCommand()}
+                    >
+                      <Copy size={14} />
+                      Copy
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="tools-loading">
+                  <div className="loading-spinner" />
+                </div>
+              )}
+            </div>
           )}
 
           {activeTab === "mcp" && (

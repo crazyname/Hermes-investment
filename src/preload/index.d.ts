@@ -79,6 +79,28 @@ interface GatewayStartResult {
   logPath?: string;
 }
 
+interface InvestmentAssistantStatus {
+  projectPath: string;
+  projectExists: boolean;
+  validProject: boolean;
+  missing: string[];
+  pluginInstalled: boolean;
+  skillInstalled: boolean;
+  pluginEnabled: boolean;
+  toolsetEnabled: boolean;
+  dbPath: string;
+  profileHome: string;
+  pluginPath: string;
+  skillPath: string;
+  command: string;
+}
+
+interface InvestmentAssistantOperationResult {
+  success: boolean;
+  status: InvestmentAssistantStatus;
+  error?: string;
+}
+
 /**
  * Shape of a credential-pool entry as the upstream engine expects
  * (issue #367). Old entries written by the renderer with just
@@ -545,6 +567,19 @@ interface HermesAPI {
     enabled: boolean,
     profile?: string,
   ) => Promise<boolean>;
+  getInvestmentAssistantStatus: (
+    profile?: string,
+  ) => Promise<InvestmentAssistantStatus>;
+  setInvestmentAssistantProjectPath: (
+    path: string,
+    profile?: string,
+  ) => Promise<InvestmentAssistantStatus>;
+  installInvestmentAssistant: (
+    profile?: string,
+  ) => Promise<InvestmentAssistantOperationResult>;
+  enableInvestmentAssistant: (
+    profile?: string,
+  ) => Promise<InvestmentAssistantOperationResult>;
 
   // Skills
   listInstalledSkills: (
